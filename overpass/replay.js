@@ -9,7 +9,7 @@
   let playing=!motion.matches, onScreen=true, seconds=0, dayStart, passes=[],trail,frames,active=null;
   let generation=0,frameId=0,previous=0, split=.5,pointer=null,pendingRotate=null,sourceDate='';
   let following=false;
-  const terrain=new Image();terrain.src='img/smap-terrain.webp';await terrain.decode();
+  const terrain=new Image();terrain.src='img/blue-marble.jpg';await terrain.decode();
   const globe=Globe.create(canvas,terrain);
   function selectPass(time){return passes.find(p=>p.a<=time && time<p.b);}
   function redraw(){

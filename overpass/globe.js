@@ -4,11 +4,11 @@ const Globe = (() => {
   const rainColors = [0,0xffc0a04d,0xffffdc8d,0xffefb6ff,0xffffa5dc,0xfffcf3ef];
   const wrap = lon => ((lon+180)%360+360)%360-180;
   const clamp = (v,lo,hi) => Math.max(lo,Math.min(hi,v));
-  function texture(image) {
-    const c=document.createElement('canvas'); c.width=W;c.height=H;
+  function texture(image,width=W,height=H) {
+    const c=document.createElement('canvas'); c.width=width;c.height=height;
     const ctx=c.getContext('2d',{willReadFrequently:true});
-    ctx.imageSmoothingEnabled=false;ctx.drawImage(image,0,0,W,H);
-    return new Uint32Array(ctx.getImageData(0,0,W,H).data.buffer);
+    ctx.imageSmoothingEnabled=false;ctx.drawImage(image,0,0,width,height);
+    return new Uint32Array(ctx.getImageData(0,0,width,height).data.buffer);
   }
   // Consecutive catalog half-orbits overlap at the poles. Use their shared
   // midpoint as the estimated turnaround and anchor longitude at the equator.
@@ -61,7 +61,16 @@ const Globe = (() => {
     return {pixels,seek};
   }
   function create(canvas,terrain) {
-    const ctx=canvas.getContext('2d'), base=texture(terrain);
+    const ctx=canvas.getContext('2d'), bw=terrain.naturalWidth,bh=terrain.naturalHeight;
+    const base=texture(terrain,bw,bh);
+    // Lower the brightness of the basemap only, preserving both data palettes.
+    const rgba=new Uint8ClampedArray(base.buffer);
+    for(let i=0;i<rgba.length;i+=4){
+      rgba[i]=rgba[i]*.72+4;
+      rgba[i+1]=rgba[i+1]*.79+16;
+      rgba[i+2]=rgba[i+2]*.76+24;
+    }
+    let terrainPixels;
     let size=0,geo,rainGrid,image,output,lon=120,lat=26,split=.5,zoom=1;
     function projectMap(){
       const centerLat=lat*rad,sy=Math.sin(centerLat),cy=Math.cos(centerLat);
@@ -76,6 +85,9 @@ const Globe = (() => {
           const longitude=wrap(lon+Math.atan2(x,z*cy-y*sy)/rad);
           const gx=clamp(Math.floor((longitude+180)*2),0,W-1),gy=clamp(Math.floor((90-latitude)*2),0,H-1);
           geo[pos]=gy*W+gx;
+          const tx=Math.min(bw-1,Math.floor((longitude+180)*bw/360));
+          const ty=Math.min(bh-1,Math.floor((90-latitude)*bh/180));
+          terrainPixels[pos]=base[ty*bw+tx];
           const rx=clamp(Math.floor((longitude+180)*4),0,1439);
           const ry=clamp(Math.floor((90-latitude)*4),0,719);
           rainGrid[pos]=ry*1440+rx;
@@ -88,6 +100,7 @@ const Globe = (() => {
       size=canvas.width=canvas.height=desired;
       image=ctx.createImageData(size,size); output=new Uint32Array(image.data.buffer);
       geo=new Int32Array(output.length);rainGrid=new Int32Array(output.length);
+      terrainPixels=new Uint32Array(output.length);
       projectMap();
     }
     function center(x,y){
@@ -114,7 +127,7 @@ const Globe = (() => {
           const g=geo[i];
           if(g<0)continue;
           const color=x<boundary?trail?.pixels[g]:rainColors[rain?.[rainGrid[i]]];
-          output[i]=color || base[g];
+          output[i]=color || terrainPixels[i];
         }
       }
       ctx.putImageData(image,0,0);
@@ -127,10 +140,14 @@ const Globe = (() => {
         if(p.front){if(visible)ctx.lineTo(p.x*ratio,p.y*ratio);else ctx.moveTo(p.x*ratio,p.y*ratio);}
         visible=p.front;
       }
-      ctx.strokeStyle='rgba(249,252,245,.77)';ctx.lineWidth=1;ctx.setLineDash([3,4]);ctx.stroke();ctx.setLineDash([]);
+      ctx.strokeStyle='rgba(0,27,43,.5)';ctx.lineWidth=2;ctx.stroke();
+      ctx.strokeStyle='rgba(249,252,245,.9)';ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.stroke();ctx.setLineDash([]);
       const mark=project(pass.position(f));
       if(mark.front){
-        ctx.translate(mark.x*ratio,mark.y*ratio);ctx.rotate(-.43);ctx.lineWidth=1.5;ctx.strokeStyle='#18343f';
+        ctx.translate(mark.x*ratio,mark.y*ratio);
+        ctx.beginPath();ctx.arc(0,0,17,0,2*Math.PI);
+        ctx.fillStyle='#09253988';ctx.fill();ctx.strokeStyle='#edffffa6';ctx.stroke();
+        ctx.rotate(-.43);ctx.lineWidth=1.5;ctx.strokeStyle='#18343f';
         ctx.fillStyle='#bbebf5';for(const x of [-12,4]){ctx.fillRect(x,-3,8,6);ctx.strokeRect(x,-3,8,6);}
         ctx.fillStyle='#fff8d6';ctx.fillRect(-4,-5,8,10);ctx.strokeRect(-4,-5,8,10);
       }
